@@ -13,21 +13,74 @@ from uuid import uuid4
 from schemas.pymodels import *
 from auth_utils import get_current_user
 
+import os
+import boto3
+from botocore.exceptions import NoCredentialsError, ClientError
+from datetime import datetime
+from fastapi import Depends, status, HTTPException
+from dotenv import load_dotenv
 
-
+load_dotenv()
 
 router = APIRouter(prefix="/destinations", tags=["Destinations"])
 
 
 
-@router.post("/", response_model=DestinationResponse, status_code=status.HTTP_201_CREATED)
-async def create_destination(payload: DestinationCreate,session: Session = Depends(get_session),current_user: User = Depends(get_current_user)):
+
+
+@router.post("/", response_model=DestinationUpdateResponse, status_code=status.HTTP_201_CREATED)
+async def create_destination(
+    payload: DestinationCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
     """
     Create a Destination along with its associated Location.
     Validates both literal + nested Location fields.
+    Tries to connect to AWS S3 if applicable.
     """
 
     validate_location_data(payload.location.model_dump())
+
+   
+    status_value = "connected"
+    error_message = None
+
+    try:
+        #  If the cloud is AWS, attempt to connect to the S3 bucket
+        if payload.location.cloud.lower() == "aws":
+            s3 = boto3.client(
+                "s3",
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                region_name=os.getenv("AWS_REGION"),
+            )
+            # print("AWS_ACCESS_KEY_ID:", os.getenv("AWS_ACCESS_KEY"))
+            # print("aws_secret_access_key:", os.getenv("AWS_SECRET_ACCESS_KEY"))
+            # print("region_name", os.getenv("AWS_REGION"))
+            # handle both dict and pydantic model cases safely
+            bucket_info = payload.location.bucket_info
+            if isinstance(bucket_info, dict):
+                bucket_name = bucket_info.get("bucket_name")
+            else:
+                bucket_name = getattr(bucket_info, "bucket_name", None)
+
+            if not bucket_name:
+                raise ValueError("Bucket name is missing in bucket_info")
+
+            # Try listing a few objects to validate access
+            s3.list_objects_v2(Bucket=bucket_name, MaxKeys=1)
+
+
+    except NoCredentialsError:
+        status_value = "error"
+        error_message = "AWS credentials not found. Please check your environment variables."
+    except ClientError as e:
+        status_value = "error"
+        error_message = f"AWS ClientError: {e.response['Error']['Message']}"
+    except Exception as e:
+        status_value = "error"
+        error_message = f"Unexpected error: {str(e)}"
 
     location = Location(
         cloud=payload.location.cloud.lower(),
@@ -35,11 +88,10 @@ async def create_destination(payload: DestinationCreate,session: Session = Depen
         auth=payload.location.auth,
         bucket_info=payload.location.bucket_info,
         location_type=payload.location.location_type.lower(),
-        created_by=current_user.id,  
+        created_by=current_user.id,
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow(),
     )
-
     session.add(location)
     session.commit()
     session.refresh(location)
@@ -48,7 +100,8 @@ async def create_destination(payload: DestinationCreate,session: Session = Depen
     destination = Destination(
         name=payload.name.strip(),
         description=payload.description,
-        status=payload.status,
+        status=status_value,             # <-- Dynamically set based on AWS connection
+        error_message=error_message,     # <-- Contains the actual AWS error message
         created_by=current_user.id,
         location_uuid=location.id,
         organization_id=current_user.organization_id,
@@ -60,7 +113,14 @@ async def create_destination(payload: DestinationCreate,session: Session = Depen
     session.refresh(destination)
 
     
-    return DestinationResponse
+    response = DestinationUpdateResponse(
+        message="Destination created successfully" if status_value == "connected" else "Destination creation failed",
+        destination=DestinationResponse.model_validate(destination, from_attributes=True)
+    )
+
+    return response
+
+
 
 
 

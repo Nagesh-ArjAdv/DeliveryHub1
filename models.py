@@ -108,7 +108,7 @@ class User(SQLModel, table=True):
     hashed_password: str = Field(..., description="User password (hashed)")
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Account creation timestamp")
     last_login: Optional[datetime] = Field(default=None, description="Last login timestamp")
-    invited_by : str =Field(foreign_key = "users.id")
+    invited_by: Optional[str] = Field(default=None, foreign_key="users.id", description="ID of the user who invited this user, if any")
     
     inviter: Optional["User"] = Relationship(back_populates="invited_users", sa_relationship_kwargs={"remote_side": "User.id"})
     invited_users: list["User"] = Relationship(back_populates="inviter")

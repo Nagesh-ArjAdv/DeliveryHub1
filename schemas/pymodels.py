@@ -100,7 +100,7 @@ class LocationUpdate(BaseModel):
 class DestinationBase(BaseModel):
     name: str = Field(..., description="Name of the destination")
     description: Optional[str] = Field(None, description="Description of this destination")
-    status: Literal["Active", "Inactive"] = Field("Active", description="Destination status")
+    status: Literal["CONNECTED", "ERROR"] = Field("CONNECTED", description="Destination status")
 
     @field_validator("name")
     def validate_name(cls, value):
@@ -110,7 +110,7 @@ class DestinationBase(BaseModel):
 
     @field_validator("status")
     def validate_status(cls, value):
-        allowed = ["Active", "Inactive"]
+        allowed = ["CONNECTED", "ERROR"]
         if value not in allowed:
             raise ValueError(f"Invalid status '{value}'. Allowed values: {allowed}")
         return value
@@ -118,7 +118,7 @@ class DestinationBase(BaseModel):
 
 class DestinationCreate(DestinationBase):
     location: "LocationCreate" = Field(..., description="Associated location for this destination")
-
+    error_message: str
     @field_validator("location")
     def validate_location_type(cls, value):
         if value.location_type.lower() != "destination":
@@ -129,7 +129,7 @@ class DestinationCreate(DestinationBase):
 class DestinationUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
-    status: Optional[Literal["Active", "Inactive"]] = None
+    status: Optional[Literal["CONNECTED", "ERROR"]] = None
     location: Optional["LocationUpdate"] = None  #  Use partial model
 
     @field_validator("name")
@@ -168,9 +168,10 @@ class DestinationResponse(BaseModel):
     description: Optional[str] = None
     organization_id: str
     status: str
+    error_message: Optional[str] = None
     id: str
-    created_at: datetime
-    updated_at: datetime
+    # created_at: datetime
+    # updated_at: datetime
     location_uuid: Optional[str]
     location: Optional[LocationResponse] = None 
 
