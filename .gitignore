@@ -1,1 +1,15 @@
+# Database
+database.db
+
+# Test files with secrets
+test.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment
 .env
+.venv/
