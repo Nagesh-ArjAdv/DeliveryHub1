@@ -11,38 +11,110 @@ from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 from schemas.pymodels import *
 from auth_utils import get_current_user
+import os
+import boto3
+from botocore.exceptions import NoCredentialsError, ClientError
+from datetime import datetime
+from fastapi import Depends, status, HTTPException
+from dotenv import load_dotenv
 
+load_dotenv()
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
 
+@router.post("/", response_model=SourceUpdateResponse, status_code=status.HTTP_201_CREATED)
+async def create_source(
+    payload: SourceCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Create a Source along with its associated Location.
+    Validates both literal + nested Location fields.
+    Tries to connect to AWS S3 if applicable.
+    """
 
-@router.post("/", response_model=SourceResponse)
-def create_source(payload: SourceCreate,current_user: User = Depends(get_current_user),session: Session = Depends(get_session)):
-    
-    validate_location_data(payload.location.dict())
+    validate_location_data(payload.location.model_dump())
 
-    location = Location(**payload.location.model_dump())
-    location.created_by = current_user.id  
+    status_value = SourceStatus.CONNECTED
+    error_message = None
+
+    try:
+        # If cloud is AWS, validate S3 connection
+        if payload.location.cloud.lower() == "aws":
+
+            s3 = boto3.client(
+                "s3",
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                region_name=os.getenv("AWS_REGION"),
+            )
+            # print("aws_access_key_id:", os.getenv("AWS_ACCESS_KEY"))
+            # print("aws_secret_access_key:", os.getenv("AWS_SECRET_ACCESS_KEY"))
+            # print("region_name:", os.getenv("AWS_REGION"))
+
+            bucket_info = payload.location.bucket_info
+
+            # Extract bucket name whether it is a dict or Pydantic object
+            if isinstance(bucket_info, dict):
+                bucket_name = bucket_info.get("bucket_name")
+            else:
+                bucket_name = getattr(bucket_info, "bucket_name", None)
+
+            if not bucket_name:
+                raise ValueError("Bucket name is missing in bucket_info")
+
+            # Try listing objects → confirms S3 connection works
+            s3.list_objects_v2(Bucket=bucket_name, MaxKeys=1)
+
+    except NoCredentialsError:
+        status_value = SourceStatus.ERROR
+        error_message = "AWS credentials not found. Please check your environment variables."
+    except ClientError as e:
+        status_value = SourceStatus.ERROR
+        error_message = f"AWS ClientError: {e.response['Error']['Message']}"
+    except Exception as e:
+        status_value = SourceStatus.ERROR
+        error_message = f"Unexpected error: {str(e)}"
+
+    # Create Location
+    location = Location(
+        cloud=payload.location.cloud.lower(),
+        product=payload.location.product.lower(),
+        auth=payload.location.auth,
+        bucket_info=payload.location.bucket_info,
+        location_type=payload.location.location_type.lower(),
+        created_by=current_user.id,
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
+    )
     session.add(location)
     session.commit()
     session.refresh(location)
 
+    # Create Source
     source = Source(
-        name=payload.name,
+        name=payload.name.strip(),
         description=payload.description,
-        status=payload.status,
-        location_uuid=location.id,  
-        organization_id=current_user.organization_id,  
-        created_by=current_user.id
+        status=status_value,
+        error_message=error_message,
+        created_by=current_user.id,
+        location_uuid=location.id,
+        organization_id=current_user.organization_id,
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
     )
-
     session.add(source)
     session.commit()
     session.refresh(source)
+    
+    response = SourceUpdateResponse(
+        message="Source created successfully" if status_value == "connected" else "Source creation failed",
+        source=SourceResponse.model_validate(source, from_attributes=True)
+    )
 
-    return SourceResponse.model_validate(source, from_attributes=True)
-
+    return response
 
 
 @router.get("/", response_model=List[SourceResponse])

@@ -7,11 +7,16 @@ from passlib.context import CryptContext
 import jwt
 from models import User
 from database import get_session
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
-SECRET_KEY = "AdvikaArjun@143"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_DAYS = 7
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
+ACCESS_TOKEN_EXPIRE_DAYS = os.getenv("ACCESS_TOKEN_EXPIRE_DAYS")
+
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()

@@ -100,7 +100,7 @@ class LocationUpdate(BaseModel):
 class DestinationBase(BaseModel):
     name: str = Field(..., description="Name of the destination")
     description: Optional[str] = Field(None, description="Description of this destination")
-    status: Literal["CONNECTED", "ERROR"] = Field("CONNECTED", description="Destination status")
+    status: Literal["connected", "error"] = Field("connected", description="Destination status")
 
     @field_validator("name")
     def validate_name(cls, value):
@@ -110,7 +110,7 @@ class DestinationBase(BaseModel):
 
     @field_validator("status")
     def validate_status(cls, value):
-        allowed = ["CONNECTED", "ERROR"]
+        allowed = ["connected", "error"]
         if value not in allowed:
             raise ValueError(f"Invalid status '{value}'. Allowed values: {allowed}")
         return value
@@ -129,7 +129,7 @@ class DestinationCreate(DestinationBase):
 class DestinationUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
-    status: Optional[Literal["CONNECTED", "ERROR"]] = None
+    status: Optional[Literal["connected", "error"]] = None
     location: Optional["LocationUpdate"] = None  #  Use partial model
 
     @field_validator("name")
@@ -167,7 +167,7 @@ class DestinationResponse(BaseModel):
     name: str
     description: Optional[str] = None
     organization_id: str
-    status: str
+    status: DestinationStatus
     error_message: Optional[str] = None
     id: str
     # created_at: datetime
@@ -191,7 +191,8 @@ class DestinationUpdateResponse(BaseModel):
 class SourceBase(BaseModel):
     name: str = Field(..., description="Name of the source")
     description: Optional[str] = Field(None, description="Description of this source")
-    status: Literal["Active", "Inactive"] = Field("Active", description="Source status")
+    status: Literal["connected", "error"] = Field("connected", description="Source status")
+    error_message: Optional[str]
 
     @field_validator("name")
     def validate_name(cls, value):
@@ -201,7 +202,7 @@ class SourceBase(BaseModel):
 
     @field_validator("status")
     def validate_status(cls, value):
-        allowed = ["Active", "Inactive"]
+        allowed = ["connected", "error"]
         if value not in allowed:
             raise ValueError(f"Invalid status '{value}'. Allowed values: {allowed}")
         return value
@@ -215,10 +216,11 @@ class SourceCreate(SourceBase):
         if value.location_type.lower() != "source":
             raise ValueError("Location type must be 'source' for Source creation.")
         return value
+    
 class SourceUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
-    status: Optional[Literal["Active", "Inactive"]] = None
+    status: Optional[Literal["connected", "error"]] = None
     location: Optional["LocationUpdate"] = None  # ✅ Partial update model
 
     @field_validator("name")
@@ -248,6 +250,7 @@ class SourceUpdate(BaseModel):
 class SourceResponse(SourceBase):
     organization_id: str
     id: str
+    status: SourceStatus
     created_at: datetime
     updated_at: datetime
     location_uuid: Optional[str]
@@ -258,7 +261,47 @@ class SourceResponse(SourceBase):
 class SourceUpdateResponse(BaseModel):
     message: str
     source: SourceResponse  # ✅ Fix field name to source
+#-----------------------------------------------
 
+class DataShareBase(BaseModel):
+    name: str
+    description: Optional[str] = None
+    source_id: str
+    destination_id: str
+    schedule: Optional[str] = None
+    cronjob_text: Optional[str] = None
+    data_transferred: Optional[float] = 0.0
+    status: Optional[ShareStatus] = ShareStatus.ACTIVE
+    error_message: Optional[str] = None
+    is_active: bool = True
+
+
+class DataShareCreate(DataShareBase):
+    pass
+
+
+class DataShareUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    source_id: Optional[str] = None
+    destination_id: Optional[str] = None
+    schedule: Optional[str] = None
+    cronjob_text: Optional[str] = None
+    data_transferred: Optional[float] = None
+    status: Optional[ShareStatus] = None
+    error_message: Optional[str] = None
+    is_active: Optional[bool] = None
+
+    class Config:
+        extra = "forbid"
+
+
+
+class DataShareResponse(DataShareBase):
+    id: str
+
+    class Config:
+        from_attributes = True
 
 #----------------------------------------------
 
@@ -335,11 +378,12 @@ class InviteUserRequest(BaseModel):
     emails: list[EmailStr]
     access: AccessRole = Field(default=AccessRole.VIEWER)
     organization_id: str
-    invited_by: str  
+    
 
 class InviteUserResponse(BaseModel):
     message: str
     user_ids: list[UUID]  
+    invited_by: str
 
 
 

@@ -6,6 +6,7 @@ import uuid
 from schemas.pymodels import *
 from database import init_database, get_session
 from destination import destinations
+from datashare import datashare
 from source import source
 from models import User, Organization
 from auth_utils import hash_password, verify_password, create_access_token,get_current_user
@@ -18,6 +19,7 @@ app = FastAPI(title="Delivery Hub API", version="2.0.0")
 
 app.include_router(destinations.router)
 app.include_router(source.router)
+app.include_router(datashare.router)
 
 auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -132,26 +134,22 @@ async def login(payload: LoginRequest, session: Session = Depends(get_session)):
 
 
 @auth_router.post("/inviteUser", response_model=InviteUserResponse)
-async def invite_user( payload: InviteUserRequest,current_user: User = Depends(get_current_user),session: Session = Depends(get_session)):
-   
+async def invite_user(
+    payload: InviteUserRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    # Permission check
     if current_user.access not in [AccessRole.ADMIN, AccessRole.DEVELOPER]:
         raise HTTPException(status_code=403, detail="You don't have permission for this action")
 
+    # Org validation
     org = session.get(Organization, payload.organization_id)
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
 
-    
-    invited_by_id = None
-    invited_by = payload.invited_by
-    if "@" in invited_by:
-        inviter = session.exec(select(User).where(User.email == invited_by.lower())).first()
-    elif invited_by.isdigit():
-        inviter = session.get(User, int(invited_by))
-    else:
-        inviter = session.exec(select(User).where(User.first_name == invited_by)).first()
-    if inviter:
-        invited_by_id = inviter.id
+    # The currently logged-in user is the inviter
+    invited_by_id = current_user.id
 
     created_user_ids = []
 
@@ -159,7 +157,7 @@ async def invite_user( payload: InviteUserRequest,current_user: User = Depends(g
         email = email.lower()
         existing_user = session.exec(select(User).where(User.email == email)).first()
         if existing_user:
-            continue  
+            continue
 
         user = User(
             organization_id=payload.organization_id,
@@ -169,8 +167,9 @@ async def invite_user( payload: InviteUserRequest,current_user: User = Depends(g
             access=payload.access,
             is_active=False,
             hashed_password=hash_password(str(uuid.uuid4())),
-            invited_by=invited_by_id
+            invited_by=invited_by_id,
         )
+
         session.add(user)
         session.commit()
         session.refresh(user)
@@ -180,9 +179,11 @@ async def invite_user( payload: InviteUserRequest,current_user: User = Depends(g
         raise HTTPException(status_code=400, detail="All users already exist")
 
     return InviteUserResponse(
-    message=f"{len(created_user_ids)} user(s) invited successfully",
-    user_ids=created_user_ids 
-)
+        message=f"{len(created_user_ids)} user(s) invited successfully",
+        user_ids=created_user_ids,
+        invited_by=str(invited_by_id)
+    )
+
 
 
 

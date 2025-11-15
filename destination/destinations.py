@@ -43,7 +43,7 @@ async def create_destination(
     validate_location_data(payload.location.model_dump())
 
    
-    status_value = "connected"
+    status_value = DestinationStatus.CONNECTED
     error_message = None
 
     try:
@@ -55,10 +55,10 @@ async def create_destination(
                 aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
                 region_name=os.getenv("AWS_REGION"),
             )
-            # print("AWS_ACCESS_KEY_ID:", os.getenv("AWS_ACCESS_KEY"))
+            # print("aws_access_key_id:", os.getenv("AWS_ACCESS_KEY"))
             # print("aws_secret_access_key:", os.getenv("AWS_SECRET_ACCESS_KEY"))
             # print("region_name", os.getenv("AWS_REGION"))
-            # handle both dict and pydantic model cases safely
+            
             bucket_info = payload.location.bucket_info
             if isinstance(bucket_info, dict):
                 bucket_name = bucket_info.get("bucket_name")
@@ -73,13 +73,13 @@ async def create_destination(
 
 
     except NoCredentialsError:
-        status_value = "error"
+        status_value = DestinationStatus.ERROR
         error_message = "AWS credentials not found. Please check your environment variables."
     except ClientError as e:
-        status_value = "error"
+        status_value = DestinationStatus.ERROR
         error_message = f"AWS ClientError: {e.response['Error']['Message']}"
     except Exception as e:
-        status_value = "error"
+        status_value = DestinationStatus.ERROR
         error_message = f"Unexpected error: {str(e)}"
 
     location = Location(
@@ -111,7 +111,6 @@ async def create_destination(
     session.add(destination)
     session.commit()
     session.refresh(destination)
-
     
     response = DestinationUpdateResponse(
         message="Destination created successfully" if status_value == "connected" else "Destination creation failed",
@@ -197,15 +196,12 @@ def update_destination(destination_id: str, payload: DestinationCreate, session:
 
     for key, value in validated_data.model_dump().items():
         if hasattr(location, key):
-            current_val = getattr(location, key)
-            if isinstance(current_val, dict) and isinstance(value, dict):
-                current_val.update(value)
-                setattr(location, key, current_val)
+            if key in ["auth", "bucket_info"]:
+                setattr(location, key, value)
                 flag_modified(location, key)
             else:
                 setattr(location, key, value)
-                if key in ["auth", "bucket_info"]:
-                    flag_modified(location, key)
+
 
     location.updated_at = datetime.utcnow()
     
@@ -224,8 +220,6 @@ def update_destination(destination_id: str, payload: DestinationCreate, session:
         "message": "Destination updated successfully",
         "destination": response_data
     }
-
-
 
 
    
