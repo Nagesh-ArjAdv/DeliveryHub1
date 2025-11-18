@@ -2,10 +2,12 @@ fastapi
 uvicorn
 sqlmodel
 PyJWT
-pydantic model
+pydantic
+email-validator  # Required for EmailStr validation in Pydantic
+slowapi  # Rate limiting to prevent brute force attacks
 datetime
 typing
 passlib==1.7.4
 bcrypt==4.0.1
-dotenv 
+python-dotenv
 boto3

@@ -12,10 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 from schemas.pymodels import *
 from auth_utils import get_current_user
-
-import os
-import boto3
-from botocore.exceptions import NoCredentialsError, ClientError
+from helper_functions import test_s3_connection
 from datetime import datetime
 from fastapi import Depends, status, HTTPException
 from dotenv import load_dotenv
@@ -23,8 +20,6 @@ from dotenv import load_dotenv
 load_dotenv()
 
 router = APIRouter(prefix="/destinations", tags=["Destinations"])
-
-
 
 
 
@@ -39,49 +34,19 @@ async def create_destination(
     Validates both literal + nested Location fields.
     Tries to connect to AWS S3 if applicable.
     """
-
     validate_location_data(payload.location.model_dump())
 
-   
     status_value = DestinationStatus.CONNECTED
     error_message = None
 
-    try:
-        #  If the cloud is AWS, attempt to connect to the S3 bucket
-        if payload.location.cloud.lower() == "aws":
-            s3 = boto3.client(
-                "s3",
-                aws_access_key_id=os.getenv("AWS_ACCESS_KEY"),
-                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-                region_name=os.getenv("AWS_REGION"),
-            )
-            # print("aws_access_key_id:", os.getenv("AWS_ACCESS_KEY"))
-            # print("aws_secret_access_key:", os.getenv("AWS_SECRET_ACCESS_KEY"))
-            # print("region_name", os.getenv("AWS_REGION"))
-            
-            bucket_info = payload.location.bucket_info
-            if isinstance(bucket_info, dict):
-                bucket_name = bucket_info.get("bucket_name")
-            else:
-                bucket_name = getattr(bucket_info, "bucket_name", None)
+    # Use your helper function instead of duplicating logic
+    if payload.location.cloud.lower() == "aws":
+        success, error = test_s3_connection(payload.location.bucket_info)
+        if not success:
+            status_value = DestinationStatus.ERROR
+            error_message = error
 
-            if not bucket_name:
-                raise ValueError("Bucket name is missing in bucket_info")
-
-            # Try listing a few objects to validate access
-            s3.list_objects_v2(Bucket=bucket_name, MaxKeys=1)
-
-
-    except NoCredentialsError:
-        status_value = DestinationStatus.ERROR
-        error_message = "AWS credentials not found. Please check your environment variables."
-    except ClientError as e:
-        status_value = DestinationStatus.ERROR
-        error_message = f"AWS ClientError: {e.response['Error']['Message']}"
-    except Exception as e:
-        status_value = DestinationStatus.ERROR
-        error_message = f"Unexpected error: {str(e)}"
-
+    # Create location
     location = Location(
         cloud=payload.location.cloud.lower(),
         product=payload.location.product.lower(),
@@ -96,12 +61,12 @@ async def create_destination(
     session.commit()
     session.refresh(location)
 
-    
+    # Create destination
     destination = Destination(
         name=payload.name.strip(),
         description=payload.description,
-        status=status_value,             # <-- Dynamically set based on AWS connection
-        error_message=error_message,     # <-- Contains the actual AWS error message
+        status=status_value,
+        error_message=error_message,
         created_by=current_user.id,
         location_uuid=location.id,
         organization_id=current_user.organization_id,
@@ -113,13 +78,11 @@ async def create_destination(
     session.refresh(destination)
     
     response = DestinationUpdateResponse(
-        message="Destination created successfully" if status_value == "connected" else "Destination creation failed",
+        message="Destination created successfully" if status_value == DestinationStatus.CONNECTED else "Destination creation failed",
         destination=DestinationResponse.model_validate(destination, from_attributes=True)
     )
 
     return response
-
-
 
 
 

@@ -11,17 +11,15 @@ from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 from schemas.pymodels import *
 from auth_utils import get_current_user
-import os
-import boto3
-from botocore.exceptions import NoCredentialsError, ClientError
-from datetime import datetime
-from fastapi import Depends, status, HTTPException
+from helper_functions import test_s3_connection
 from dotenv import load_dotenv
 
 load_dotenv()
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
+
+
 
 @router.post("/", response_model=SourceUpdateResponse, status_code=status.HTTP_201_CREATED)
 async def create_source(
@@ -40,43 +38,12 @@ async def create_source(
     status_value = SourceStatus.CONNECTED
     error_message = None
 
-    try:
-        # If cloud is AWS, validate S3 connection
-        if payload.location.cloud.lower() == "aws":
-
-            s3 = boto3.client(
-                "s3",
-                aws_access_key_id=os.getenv("AWS_ACCESS_KEY"),
-                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-                region_name=os.getenv("AWS_REGION"),
-            )
-            # print("aws_access_key_id:", os.getenv("AWS_ACCESS_KEY"))
-            # print("aws_secret_access_key:", os.getenv("AWS_SECRET_ACCESS_KEY"))
-            # print("region_name:", os.getenv("AWS_REGION"))
-
-            bucket_info = payload.location.bucket_info
-
-            # Extract bucket name whether it is a dict or Pydantic object
-            if isinstance(bucket_info, dict):
-                bucket_name = bucket_info.get("bucket_name")
-            else:
-                bucket_name = getattr(bucket_info, "bucket_name", None)
-
-            if not bucket_name:
-                raise ValueError("Bucket name is missing in bucket_info")
-
-            # Try listing objects → confirms S3 connection works
-            s3.list_objects_v2(Bucket=bucket_name, MaxKeys=1)
-
-    except NoCredentialsError:
-        status_value = SourceStatus.ERROR
-        error_message = "AWS credentials not found. Please check your environment variables."
-    except ClientError as e:
-        status_value = SourceStatus.ERROR
-        error_message = f"AWS ClientError: {e.response['Error']['Message']}"
-    except Exception as e:
-        status_value = SourceStatus.ERROR
-        error_message = f"Unexpected error: {str(e)}"
+    # Use your helper function instead of duplicating logic
+    if payload.location.cloud.lower() == "aws":
+        success, error = test_s3_connection(payload.location.bucket_info)
+        if not success:
+            status_value = SourceStatus.ERROR
+            error_message = error
 
     # Create Location
     location = Location(
@@ -117,15 +84,17 @@ async def create_source(
     return response
 
 
+
 @router.get("/", response_model=List[SourceResponse])
 def get_all_sources(session: Session = Depends(get_session)):
 
     sources = session.exec(select(Source)).all()
 
     if not sources:
-      raise HTTPException(status_code=404, detail="No destinations found")
+      raise HTTPException(status_code=404, detail="No source found")
 
     return sources
+
 
 
 
@@ -135,6 +104,8 @@ def get_source_by_id(source_id: str, session: Session = Depends(get_session)):
     if not source:
         raise HTTPException(status_code=404, detail="Source not found")
     return source
+
+
 
 
 @router.put("/{source_id}", response_model=SourceUpdateResponse)

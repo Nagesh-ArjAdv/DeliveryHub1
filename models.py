@@ -32,7 +32,7 @@ class Source(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, index=True)
     name: str = Field(..., description="Name of the source") # ..., means required field,If the value is not passed, a validation error will be thrown
-    description: Optional[str] = Field(default=None, description="Description of this source")
+    description: Optional[str] = Field(default=None, description="Description of this source", max_length=1000)
     status: SourceStatus = Field(default=SourceStatus.CONNECTED,sa_column=Column(SQLAlchemyEnum(SourceStatus, native_enum=False, validate_strings=True)),description="Source connection status (connected/error)")
     error_message: Optional[str] = Field(default=None, description="Error message if connection fails")
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -50,7 +50,7 @@ class Destination(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, index=True)
     name: str = Field(..., description="Name of the destination") # required field
-    description: Optional[str] = Field(default=None, description="Description of this destination")
+    description: Optional[str] = Field(default=None, description="Description of this destination", max_length=1000)
     status: DestinationStatus = Field(default=DestinationStatus.CONNECTED,sa_column=Column(SQLAlchemyEnum(DestinationStatus, native_enum=False, validate_strings=True)),description="Destination connection status (connected/error)")
     error_message: Optional[str] = Field(default=None, description="Error message if destination connection fails")
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -69,7 +69,7 @@ class DataShare(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True, index=True)
     name: str = Field(..., description="Name of the data share job")
-    description: Optional[str] = Field(default=None, description="Optional description of the share")
+    description: Optional[str] = Field(default=None, description="Optional description of the share", max_length=1000)
     source_id: str = Field(..., foreign_key="sources.id", description="Linked source ID")
     destination_id: str = Field(..., foreign_key="destinations.id", description="Linked destination ID")
     schedule: str = Field(default=None, description="Type of schedule, e.g. daily/weekly")
@@ -88,7 +88,7 @@ class Organization(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True, index=True)
     name: str = Field(..., description="Name of the organization")
-    description: Optional[str] = Field(default=None, description="Optional description about the organization")
+    description: Optional[str] = Field(default=None, description="Optional description about the organization", max_length=1000)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     is_active: bool = Field(default=True, description="Whether the organization is currently active")
 

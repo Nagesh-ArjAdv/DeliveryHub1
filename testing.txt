@@ -1,0 +1,90 @@
+dest create:
+
+{
+  "name": " NWE production-data-store",
+  "description": "Primary data storage for production environment",
+  "organization_id": "839d2371-9e7d-4fc8-9608-5e41692f2015",
+  "status": "connected",
+  "error_message": "",
+ 
+  "location_uuid": "1019ee14-8f56-4778-8949-15639c420e6b",
+  "location": {
+    "cloud": "aws",
+    "product": "s3",
+    "auth": {
+      "type": "ACCESS_KEY",
+      "accessKey": "AKIAIOSFODNAGESH NN7EXAMPLE",
+      "secretAccessKey": "NAGESH/K7MDENG/bPxRfiCYEXAMPLEKEY"
+    },
+    "bucket_info": {
+      "bucket_name": "altlab350",
+      "region": "eu-west-2",
+      "path": "x/y/60007",
+      "is_external": "false"
+    },
+    "location_type": "destination"
+    
+  }
+}
+
+
+
+dest updata:
+{
+  "name": " NWE production-data-store",
+  "description": "Primary data storage for production environment",
+  "organization_id": "839d2371-9e7d-4fc8-9608-5e41692f2015",
+  "status": "connected",
+  "error_message": "",
+ 
+  "location_uuid": "1019ee14-8f56-4778-8949-15639c420e6b",
+  "location": {
+    "cloud": "aws",
+    "product": "s3",
+    "auth": {
+      "type": "ACCESS_KEY",
+      "accessKey": "AKIAIOSFODNAGESH NN7EXAMPLE",
+      "secretAccessKey": "NAGESH/K7MDENG/bPxRfiCYEXAMPLEKEY"
+    },
+    "bucket_info": {
+      "bucket_name": "altlab350",
+      "region": "eu-west-2",
+      "path": "x/y/60007",
+      "is_external": "false"
+    },
+    "location_type": "destination"
+    
+  }
+}
+
+
+
+
+SOURCE:
+create source:
+{
+  "name": " source production-data-store",
+  "description": "Primary data storage for production environment",
+  "organization_id": "",
+  "status": "connected",
+  "error_message": "",
+ 
+  "location_uuid": "",
+  "location": {
+    "cloud": "aws",
+    "product": "s3",
+    "auth": {
+      "type": "ACCESS_KEY",
+      "accessKey": "AKIAIOSFODNAGESH NN7EXAMPLE",
+      "secretAccessKey": "NAGESH/K7MDENG/bPxRfiCYEXAMPLEKEY"
+    },
+    "bucket_info": {
+      "bucket_name": "altlab350",
+      "region": "eu-west-2",
+      "path": "x/y/60007",
+      "is_external": "false"
+    },
+    "location_type": "source"
+    
+  }
+}
